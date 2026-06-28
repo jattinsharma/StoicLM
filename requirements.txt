@@ -1,0 +1,41 @@
+# ============================================================================
+# StoicLM — Requirements
+# A local, autonomous AI ecosystem with custom transformer, temporal memory,
+# and dynamic multi-agent orchestration.
+# ============================================================================
+
+# ── Core ML / Model Architecture ──────────────────────────────────────────
+torch>=2.2.0                # PyTorch — foundation for custom StoicTransformer
+torchvision>=0.17.0         # Vision utilities (used by some embedding models)
+numpy>=1.26.0               # Numerical computing
+
+# ── Training Pipeline ────────────────────────────────────────────────────
+deepspeed>=0.14.0           # Distributed training (ZeRO Stage 2/3)
+accelerate>=0.30.0          # Hugging Face distributed training utilities
+tokenizers>=0.19.0          # Fast BPE tokenizer training (Rust-backed)
+datasets>=2.19.0            # Hugging Face datasets for training data loading
+safetensors>=0.4.0          # Safe, fast model serialization
+
+# ── DPO / Alignment Training ─────────────────────────────────────────────
+trl>=0.9.0                  # Transformer Reinforcement Learning (DPOTrainer)
+peft>=0.11.0                # Parameter-Efficient Fine-Tuning (LoRA/QLoRA)
+transformers>=4.41.0        # Hugging Face Transformers (for DPO trainer compat)
+bitsandbytes>=0.43.0        # Quantization support for QLoRA training
+
+# ── Memory Engine (Pillar 2) ─────────────────────────────────────────────
+chromadb>=0.5.0             # Local vector database (persistent, pip-installable)
+sentence-transformers>=3.0  # Embedding models for semantic memory search
+
+# ── Multi-Agent Orchestrator (Pillar 3) ───────────────────────────────────
+duckduckgo-search>=6.1.0    # Web search tool (no API key required)
+
+# ── CLI & Utilities ──────────────────────────────────────────────────────
+rich>=13.7.0                # Beautiful terminal output, tables, progress bars
+pydantic>=2.7.0             # Data validation and settings management
+python-dateutil>=2.9.0      # Timestamp parsing and manipulation
+aiohttp>=3.9.0              # Async HTTP client (for Ollama fallback backend)
+tenacity>=8.3.0             # Retry logic with exponential backoff
+
+# ── Testing ──────────────────────────────────────────────────────────────
+pytest>=8.2.0               # Test framework
+pytest-asyncio>=0.23.0      # Async test support
