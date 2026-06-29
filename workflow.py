@@ -12,6 +12,7 @@ from pathlib import Path
 import time
 
 from agents import IdeaAgent, CodeAgent, ReviewAgent, DebugAgent, DesignAgent
+from file_parser import FileParser
 
 
 class WorkflowStep:
@@ -78,8 +79,20 @@ class Workflow:
             context[step.output_key] = result.content
             self.results.append({"step": step.name, "agent": agent.name, "time": elapsed, "success": result.success})
 
+            # Auto-extract and write files if agent output has === FILE: markers
+            files_written = []
+            if result.content and isinstance(result.content, str):
+                base_dir = Path("output") / "files"
+                try:
+                    files_written = FileParser.write_files(result.content, base_dir)
+                except Exception:
+                    pass
+
             if verbose:
                 print(f"{'':>6}Done in {elapsed:.1f}s")
+                if files_written:
+                    for fp in files_written:
+                        print(f"{'':>8}  -> {fp}")
 
             # Pause if user wants to review
             if not step.auto_continue:

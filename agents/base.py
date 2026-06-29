@@ -41,9 +41,10 @@ class StoicAgent(ABC):
     name: str = "base"
     description: str = "Base agent"
 
-    def __init__(self, inference_engine=None, tool_registry=None):
+    def __init__(self, inference_engine=None, tool_registry=None, channel=None):
         self.engine = inference_engine
         self.tools = tool_registry
+        self.channel = channel
         self.config = get_config()
 
     def _llm(self, prompt: str, system: str = None, temperature: float = 0.7) -> str:

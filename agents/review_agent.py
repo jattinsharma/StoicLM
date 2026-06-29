@@ -39,7 +39,24 @@ Output format (strict JSON array):
 Be thorough. Every real issue matters."""
 
     def run(self, goal: str, context: dict = None) -> AgentResult:
+        if self.channel:
+            self.channel.publish("status", {"text": "review agent started"})
+
         code = context.get("code", goal) if context else goal
         prompt = f"Review this code:\n\n```\n{code}\n```\n\nReturn findings as a JSON array. Be thorough."
         response = self._llm(prompt, system=self.SYSTEM_PROMPT, temperature=0.3)
-        return AgentResult(content=response, artifacts={"code_reviewed": True})
+
+        findings = []
+        try:
+            # Try to parse structured findings from the output
+            import json
+            findings = json.loads(response)
+            if self.channel:
+                self.channel.publish("findings", findings)
+                self.channel.publish("status", {"text": f"review agent found {len(findings)} issues"})
+        except Exception:
+            if self.channel:
+                self.channel.publish("findings", [])
+                self.channel.publish("status", {"text": "review agent parsed no structured findings"})
+
+        return AgentResult(content=response, artifacts={"findings": findings, "code_reviewed": True})
