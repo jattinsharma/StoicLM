@@ -1,0 +1,37 @@
+{
+  "name": "stoic-vscode",
+  "displayName": "Stoic AI",
+  "description": "Stoic multi-agent AI system integration for VS Code",
+  "version": "0.1.0",
+  "publisher": "stoic-ai",
+  "engines": { "vscode": "^1.92.0" },
+  "categories": ["AI", "Machine Learning"],
+  "activationEvents": ["onCommand:stoic.runWorkflow"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "stoic.runWorkflow", "title": "Stoic: Run Workflow", "icon": "$(play)" },
+      { "command": "stoic.reviewFile", "title": "Stoic: Review This File" }
+    ],
+    "views": {
+      "explorer": [
+        { "id": "stoic.agents", "name": "Stoic Agents", "when": "true" }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "stoic-sidebar", "title": "Stoic", "icon": "$(debug-start)" }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "tsc -p ./",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.92.0",
+    "typescript": "^5.0.0"
+  }
+}
