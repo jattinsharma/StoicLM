@@ -1,0 +1,3 @@
+[Mock] Agent would process: Generate project ideas for: build a calculator app
+
+Return response as a JSON array with fields: nam...

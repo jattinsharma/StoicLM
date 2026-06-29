@@ -1,0 +1,3 @@
+[Mock] Agent would process: Write code for this project:
+
+[Mock] Agent would process: Generate project ideas for: build a calcul...

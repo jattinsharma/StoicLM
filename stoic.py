@@ -33,7 +33,6 @@ def _speak(text: str):
 
 
 def _listen() -> str:
-装机容量万千瓦时
     """Listen for voice input. Returns text or empty string."""
     try:
         import speech_recognition as sr
