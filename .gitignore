@@ -8,3 +8,21 @@ wheels/
 
 # Virtual environments
 .venv
+# Node.js / npm
+node_modules/
+**/node_modules/
+
+# Compiled output
+**/out/
+**/dist/
+
+# IDE
+.vscode/settings.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project
+.env
+*.log

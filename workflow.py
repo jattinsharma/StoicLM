@@ -1,65 +1,73 @@
-"""
-Stoic — Workflow Engine
-=======================
-Chains agents together into predefined pipelines.
-The user says a goal, a workflow runs, agents do the work.
+﻿"""
+Stoic — Workflow Engine (Production)
+====================================
+Chains agents together into pipelines.
+Real-time progress callbacks for API / WebSocket streaming.
 """
 
 from __future__ import annotations
-import json
-from typing import Any, Callable
-from pathlib import Path
 import time
+from pathlib import Path
+from typing import Callable, Sequence
 
-from agents import IdeaAgent, CodeAgent, ReviewAgent, DebugAgent, DesignAgent
+from agents import CodeAgent, DesignAgent, DebugAgent, IdeaAgent, ReviewAgent
 from file_parser import FileParser
 
 
 class WorkflowStep:
-    """A single step in a workflow (one agent call)."""
-    def __init__(self, name: str, agent_cls, input_key: str = "goal", output_key: str = "result",
-                 condition: Callable = None, auto_continue: bool = True):
+    def __init__(
+        self,
+        name: str,
+        agent_cls,
+        input_key: str = "goal",
+        output_key: str = "result",
+        condition: Callable | None = None,
+        auto_continue: bool = True,
+    ):
         self.name = name
         self.agent_cls = agent_cls
-        self.input_key = input_key  # Which key in context to pass as goal
-        self.output_key = output_key  # Which key to store the result under
-        self.condition = condition  # Optional: function(context) -> bool
+        self.input_key = input_key
+        self.output_key = output_key
+        self.condition = condition
         self.auto_continue = auto_continue
 
 
 class Workflow:
-    """
-    A workflow is a list of WorkflowSteps.
-    The orchestrator runs them in order, passing context forward.
-    """
-
-    def __init__(self, name: str, steps: list[WorkflowStep], inference_engine=None, tool_registry=None):
+    def __init__(self, name: str, steps: Sequence[WorkflowStep], inference_engine=None, tool_registry=None):
         self.name = name
-        self.steps = steps
+        self.steps = list(steps)
         self.engine = inference_engine
         self.tools = tool_registry
-        self.results = []
+        self.results: list[dict] = []
 
-    def run(self, initial_goal: str, verbose: bool = True) -> dict:
-        """
-        Execute the workflow step by step.
-        Returns the final context dict with all outputs.
-        """
+    @staticmethod
+    def _notify(callback: Callable[[dict], None] | None, event: dict) -> None:
+        if callback is not None:
+            try:
+                callback(event)
+            except Exception:
+                pass
+
+    def run(
+        self,
+        initial_goal: str,
+        *,
+        verbose: bool = True,
+        progress_callback: Callable[[dict], None] | None = None,
+    ) -> dict:
         context = {"goal": initial_goal}
         if verbose:
-            print(f"\n{'':>2}[Workflow] '{self.name}' starting...")
-            print(f"{'':>2}Goal: {initial_goal[:60]}{'...' if len(initial_goal) > 60 else ''}\n")
+            print(f"\n  [Workflow] '{self.name}' starting...")
+            print(f"  Goal: {initial_goal[:60]}{'...' if len(initial_goal) > 60 else ''}\n")
 
         for i, step in enumerate(self.steps, 1):
             if step.condition and not step.condition(context):
                 if verbose:
-                    print(f"{'':>4}[{i}/{len(self.steps)}] {step.name}: skipped (condition not met)")
+                    print(f"  [{i}/{len(self.steps)}] {step.name}: skipped")
                 continue
 
-            # Build the agent
-            agent = step.agent_cls(inference_engine=self.engine, tool_registry=self.tools)
+            agent_instance = step.agent_cls(inference_engine=self.engine, tool_registry=self.tools)
 
-            # Get input
             if isinstance(step.input_key, str):
                 goal_input = context.get(step.input_key, initial_goal)
             elif callable(step.input_key):
@@ -68,19 +76,18 @@ class Workflow:
                 goal_input = str(step.input_key)
 
             if verbose:
-                print(f"{'':>4}[{i}/{len(self.steps)}] {agent.name}: {step.name}...")
+                print(f"  [{i}/{len(self.steps)}] {agent_instance.name}: {step.name}...")
 
-            # Execute
+            self._notify(progress_callback, {"type": "step_start", "step": i, "name": step.name, "agent": agent_instance.name})
+
             t0 = time.time()
-            result = agent.run(goal=goal_input, context=context)
+            result = agent_instance.run(goal_input, context=context)
             elapsed = time.time() - t0
 
-            # Store result
             context[step.output_key] = result.content
-            self.results.append({"step": step.name, "agent": agent.name, "time": elapsed, "success": result.success})
+            self.results.append({"step": step.name, "agent": agent_instance.name, "time": elapsed, "success": result.success})
 
-            # Auto-extract and write files if agent output has === FILE: markers
-            files_written = []
+            files_written: list[Path] = []
             if result.content and isinstance(result.content, str):
                 base_dir = Path("output") / "files"
                 try:
@@ -89,60 +96,47 @@ class Workflow:
                     pass
 
             if verbose:
-                print(f"{'':>6}Done in {elapsed:.1f}s")
-                if files_written:
-                    for fp in files_written:
-                        print(f"{'':>8}  -> {fp}")
+                print(f"    Done in {elapsed:.1f}s")
+                for fp in files_written:
+                    print(f"      -> {fp}")
 
-            # Pause if user wants to review
-            if not step.auto_continue:
-                print(f"{'':>6}[Paused] Review the output above. Press Enter to continue...")
+            self._notify(progress_callback, {"type": "step_done", "step": i, "name": step.name, "time": elapsed, "files": [str(p) for p in files_written]})
+
+            if not step.auto_continue and verbose and sys.stdin.isatty():
+                print("  [Paused] Press Enter to continue...")
                 try:
                     input()
                 except EOFError:
                     pass
 
         if verbose:
-            print(f"\n{'':>2}[Workflow] '{self.name}' complete.")
+            print(f"\n  [Workflow] '{self.name}' complete.")
 
+        self._notify(progress_callback, {"type": "complete"})
         return context
 
 
-# ── Predefined Workflows ──────────────────────────────────────────────────
-
 def make_app_workflow(engine=None, tools=None) -> Workflow:
-    """
-    make_app: Idea -> Code -> Review -> Debug -> Design
-    """
     steps = [
-        WorkflowStep("Generate ideas", IdeaAgent, input_key="goal", output_key="ideas",
-                     auto_continue=False),  # Pause to let user pick
+        WorkflowStep("Generate ideas", IdeaAgent, output_key="ideas", auto_continue=False),
         WorkflowStep("Write code", CodeAgent, input_key="ideas", output_key="code"),
         WorkflowStep("Review code", ReviewAgent, input_key="code", output_key="review"),
-        WorkflowStep("Fix bugs", DebugAgent,
-                     input_key=lambda c: f"Code:\n{c['code']}\n\nIssues:\n{c['review']}",
-                     output_key="fixed_code"),
-        WorkflowStep("Design UI", DesignAgent,
-                     input_key=lambda c: c["ideas"],
-                     output_key="ui_code"),
+        WorkflowStep("Fix bugs", DebugAgent, input_key="goal", output_key="fixed_code"),
+        WorkflowStep("Design UI", DesignAgent, input_key="goal", output_key="ui_code"),
     ]
     return Workflow("make_app", steps, engine, tools)
 
 
 def fix_code_workflow(engine=None, tools=None) -> Workflow:
-    """fix_code: Review -> Debug (takes existing code)."""
     steps = [
-        WorkflowStep("Review code", ReviewAgent, input_key="goal", output_key="review"),
-        WorkflowStep("Fix bugs", DebugAgent,
-                     input_key=lambda c: f"Code:\n{c['goal']}\n\nIssues:\n{c['review']}",
-                     output_key="fixed_code"),
+        WorkflowStep("Review code", ReviewAgent, output_key="review"),
+        WorkflowStep("Fix bugs", DebugAgent, output_key="fixed_code"),
     ]
     return Workflow("fix_code", steps, engine, tools)
 
 
 def design_ui_workflow(engine=None, tools=None) -> Workflow:
-    """design_ui: Just design."""
     steps = [
-        WorkflowStep("Design UI", DesignAgent, input_key="goal", output_key="ui_code"),
+        WorkflowStep("Design UI", DesignAgent, output_key="ui_code"),
     ]
     return Workflow("design_ui", steps, engine, tools)
